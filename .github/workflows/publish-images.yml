@@ -19,7 +19,7 @@ permissions:
 env:
   IMAGE: ghcr.io/${{ github.repository_owner }}/baibot
 
-# Edge and stable publications share this lock, including their platform uploads.
+# Dev and stable publications share this lock, including their platform uploads.
 # Callers must not cancel a running publication when newer validation starts.
 concurrency:
   group: baibot-image-publishing
@@ -51,13 +51,13 @@ jobs:
               return json.loads(subprocess.check_output(['gh', 'api', path], text=True))
           repository = os.environ['GITHUB_REPOSITORY']
           assert os.environ['GITHUB_REF'] == 'refs/heads/main', 'Only main commits are published'
-          if os.environ['CHANNEL'] == 'edge':
-              assert os.environ['EVENT_NAME'] == 'push', 'Only explicit pushes can publish edge'
+          if os.environ['CHANNEL'] == 'dev':
+              assert os.environ['EVENT_NAME'] == 'push', 'Only explicit pushes can publish dev'
               head = api(f'repos/{repository}/git/ref/heads/main')['object']['sha']
               eligible = head == os.environ['GITHUB_SHA']
-              base, aliases = 'edge-' + os.environ['GITHUB_SHA'], ['edge']
+              base, aliases = 'dev-' + os.environ['GITHUB_SHA'], ['dev']
               if not eligible:
-                  print('Skipping obsolete main build; a newer commit now owns edge.')
+                  print('Skipping obsolete main build; a newer commit now owns dev.')
           else:
               assert os.environ['CHANNEL'] == 'stable', 'Unknown publication channel'
               version = os.environ['VERSION']

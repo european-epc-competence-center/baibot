@@ -11,7 +11,7 @@ permissions:
   pull-requests: read
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.ref }}
-  # main's runs publish edge images; let each finish rather than cut a publication short.
+  # main's runs publish dev images; let each finish rather than cut a publication short.
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 jobs:
   prek:
@@ -48,7 +48,7 @@ jobs:
 
   # The prek job never builds a container image, so a bump of the Dockerfile's
   # base image would reach main unvalidated and fail later, when building the
-  # edge image. These two jobs close that gap on branches: decide whether a
+  # dev image. These two jobs close that gap on branches: decide whether a
   # Dockerfile changed, and if so build the image - but without pushing anything.
   #
   # The build is gated rather than unconditional because it is a full Rust
@@ -105,14 +105,14 @@ jobs:
         with:
           push: false
 
-  # Every main commit that passes the checks is published as edge (and edge-<commit>).
+  # Every main commit that passes the checks is published as dev (and dev-<commit>).
   # Releases (vYYYY.MM.DD.N and latest) are cut by release.yml.
   image:
     needs: prek
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     uses: ./.github/workflows/image.yml
 
-  publish-edge:
+  publish-dev:
     needs: image
     uses: ./.github/workflows/publish-images.yml
     permissions:
@@ -122,4 +122,4 @@ jobs:
       attestations: write
       artifact-metadata: write
     with:
-      channel: edge
+      channel: dev

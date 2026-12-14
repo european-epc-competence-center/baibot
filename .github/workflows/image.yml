@@ -22,13 +22,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # Only trusted main and release builds run here: the self-hosted runner keeps the Cargo build cache.
-          - runner: self-hosted
+          # GitHub-hosted runners: this fork has no self-hosted builder.
+          - runner: ubuntu-24.04
             arch: amd64
           - runner: ubuntu-24.04-arm
             arch: arm64
     env:
-      # Unique per run: the self-hosted runner's Docker daemon outlives the job.
+      # Unique per run so a reused Docker daemon cannot collide with another build.
       CANDIDATE: baibot:candidate-${{ github.run_id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

@@ -35,7 +35,7 @@ The images are tagged:
 
 - `vYYYY.MM.DD.N` (e.g. `v2026.11.03.0`): a release, with its changes in the [GitHub releases](https://github.com/etkecc/baibot/releases). Releases up to `v1.30.0` used semantic versions.
 - `latest`: the newest release
-- `edge`: the newest commit on `main` that passed CI (not a release)
+- `dev`: the newest commit on `main` that passed CI (not a release)
 
 You should:
 
