@@ -12,9 +12,9 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use mxlink::MessageResponseType;
+use mxlink::matrix_sdk::Room;
 use mxlink::matrix_sdk::RoomState;
 use mxlink::matrix_sdk::ruma::{OwnedRoomId, RoomId};
-use mxlink::matrix_sdk::Room;
 
 use crate::Bot;
 use crate::agent::provider::{
@@ -110,7 +110,9 @@ fn is_trigger_file(path: &Path) -> bool {
 enum Outcome {
     Done,
     /// The file is left in place. Nothing else is done for it until the bot has joined.
-    NotMember { room_id: OwnedRoomId },
+    NotMember {
+        room_id: OwnedRoomId,
+    },
 }
 
 async fn handle_file(bot: &Bot, path: &Path) -> anyhow::Result<Outcome> {
@@ -191,8 +193,8 @@ fn parse_request(text: &str) -> Result<Request, String> {
         return Err("expected a room id on the first line and the prompt after it".to_owned());
     }
 
-    let room_id = <OwnedRoomId>::try_from(room)
-        .map_err(|_| format!("\"{room}\" is not a room id"))?;
+    let room_id =
+        <OwnedRoomId>::try_from(room).map_err(|_| format!("\"{room}\" is not a room id"))?;
 
     Ok(Request {
         room_id,
