@@ -69,6 +69,13 @@ fn apply_env_overrides(
             cfg_env::BAIBOT_LOGGING => {
                 config.logging = value;
             }
+            cfg_env::BAIBOT_TRIGGER_DIR => {
+                config.trigger.dir = if value.is_empty() {
+                    None
+                } else {
+                    Some(std::path::PathBuf::from(value))
+                };
+            }
             cfg_env::BAIBOT_ACCESS_ADMIN_PATTERNS => {
                 config.access.admin_patterns = value
                     .split(' ')

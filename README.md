@@ -34,6 +34,8 @@ It's influenced by [chaz](https://github.com/arcuru/chaz), but does **not** use 
 
 - 🛠️ Allows **customizing much of the bot's [configuration](./docs/configuration/README.md)** at runtime (using commands sent via chat)
 
+- ⏱️ Lets [scripts in the same pod](./docs/trigger.md) ask the bot to answer in a room it has joined
+
 - 👥 **Actively maintained** by the team at [etke.cc](https://etke.cc/)
 
 

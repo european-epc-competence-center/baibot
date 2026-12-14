@@ -33,6 +33,11 @@ Increase this value for slow federation or bridges (like the [mautrix](https://g
 The persisted marker only advances: processing an older event does not move it backwards. Increasing the tolerance does not rewind an existing marker; it affects subsequent advances.
 
 
+#### Trigger
+
+`trigger.dir` (or `BAIBOT_TRIGGER_DIR`) is a directory scripts in the same pod can drop a file into, to make the bot answer in a room. See [Trigger](../trigger.md). Leave it unset to disable this.
+
+
 ### Dynamic configuration
 
 Besides the bot's [static configuration](#static-configuration), **the bot can also be configured dynamically at runtime (via chat messages)**.

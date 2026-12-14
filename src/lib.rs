@@ -12,6 +12,7 @@ mod conversation;
 mod entity;
 mod strings;
 mod tools;
+mod trigger;
 mod utils;
 
 pub use bot::{Bot, load_config};

@@ -4,7 +4,7 @@
 
 💻 If you're managing your Matrix server with the help of the [matrix-docker-ansible-deploy](https://github.com/spantaleev/matrix-docker-ansible-deploy) Ansible playbook, you can easily **install the bot via the Ansible playbook**. See the playbook's [Setting up baibot](https://github.com/spantaleev/matrix-docker-ansible-deploy/blob/master/docs/configuring-playbook-bot-baibot.md) documentation page.
 
-🐋 In other cases, we **recommend using our [prebuilt container images](https://github.com/etkecc/baibot/pkgs/container/baibot) and [running in a container](#-running-in-a-container)**. You can also build a container image yourself (see [🐋 Building a container image](#-building-a-container-image)).
+🐋 In other cases, we **recommend using our [prebuilt container images](https://github.com/european-epc-competence-center/baibot/pkgs/container/baibot) and [running in a container](#-running-in-a-container)**. You can also build a container image yourself (see [🐋 Building a container image](#-building-a-container-image)).
 
 🔨 If containers are not your thing, you can build a binary yourself and run it (see [🔨 Building a binary](#-building-a-binary) and [🖥️ Running a binary](#%EF%B8%8F-running-a-binary)).
 
@@ -29,7 +29,7 @@ Both of these commands will build and tag your container image as `localhost/bai
 
 ### 🐋 Running in a container
 
-We recommend using a **tagged release** (e.g. `v2026.11.03.0`, not `latest`) of our [prebuilt container images](https://github.com/etkecc/baibot/pkgs/container/baibot), but you can also [build a container image](#-building-a-container-image) yourself.
+We recommend using a **tagged release** (e.g. `v2026.11.03.0`, not `latest`) of our [prebuilt container images](https://github.com/european-epc-competence-center/baibot/pkgs/container/baibot), but you can also [build a container image](#-building-a-container-image) yourself.
 
 The images are tagged:
 
@@ -47,7 +47,7 @@ The example below uses [🐋 Docker](https://www.docker.com/) to run the contain
 ```sh
 # Adjust the version tag to point to the latest available tagged version.
 # If building your own container image name, adjust to something like `localhost/baibot:latest`.
-CONTAINER_IMAGE_NAME=ghcr.io/etkecc/baibot:v2026.11.03.0
+CONTAINER_IMAGE_NAME=ghcr.io/european-epc-competence-center/baibot:v2026.11.03.0
 
 /usr/bin/env docker run \
   -it \
@@ -71,7 +71,7 @@ services:
     container_name: baibot
     # Adjust the version tag to point to the latest available tagged version.
     # If building your own container image name, adjust to something like `localhost/baibot:latest`.
-    image: ghcr.io/etkecc/baibot:v2026.11.03.0
+    image: ghcr.io/european-epc-competence-center/baibot:v2026.11.03.0
     # Set `UID` and `GID` in a `.env` file next to `compose.yml` (e.g. `UID=1000`, `GID=1000`)
     # or export them in your shell (`export UID GID="$(id -g)"`).
     # These should match the user that owns the data directory.
@@ -92,6 +92,8 @@ services:
 ```
 
 💡 If you've defined the `persistence.data_dir_path` setting in the `config.yml` file, you can skip the `BAIBOT_PERSISTENCE_DATA_DIR_PATH` environment variable.
+
+💡 Scripts in this container can ask the bot to answer in a room by writing a file. See [Trigger](./trigger.md). Put that directory on the data volume (the container root is read-only).
 
 
 ### 🔨 Building a binary

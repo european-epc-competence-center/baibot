@@ -146,6 +146,10 @@ impl Bot {
         &self.inner.config.command_prefix
     }
 
+    pub(crate) fn trigger_dir(&self) -> Option<&std::path::Path> {
+        self.inner.config.trigger.dir()
+    }
+
     pub(crate) fn post_join_self_introduction_enabled(&self) -> bool {
         self.inner.config.room.post_join_self_introduction_enabled
     }
@@ -255,6 +259,8 @@ impl Bot {
         self.inner.delayed_catch_up_marker_manager.start().await;
 
         self.prepare_profile().await?;
+
+        crate::trigger::spawn(self.clone());
 
         self.inner
             .matrix_link

@@ -183,6 +183,18 @@ initial_global_config:
       users: ["@*:__HOMESERVER_SERVER_NAME__"]
       min_power_level: 50
 
+# Directory scripts in this pod can drop a *.trigger file into, to make the bot
+# answer in a room it has joined. Leave null to disable. See docs/trigger.md.
+#
+#   !roomid:example.com
+#   Disk usage is 91%.
+#
+# The first line is a room id. The rest is the prompt.
+# The bot checks it is a member of that room before asking the model.
+# The model's reply is posted in the room.
+trigger:
+  dir: null
+
 # Controls logging.
 #
 # Sets all tracing targets (external crates) to warn, and our own logs to debug.

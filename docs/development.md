@@ -159,7 +159,7 @@ If you decided to go with [OpenAI](./providers.md#openai):
 
 ### Releases
 
-Releases are automatic CalVer tags (`vYYYY.MM.DD.N`, UTC date; `N` counts from 0 within the day), published as `ghcr.io/etkecc/baibot:vYYYY.MM.DD.N` and `latest`. Nobody picks versions or pushes tags by hand. The Cargo package stays at `0.0.0`; release builds embed the real version via `BAIBOT_VERSION`.
+Releases are automatic CalVer tags (`vYYYY.MM.DD.N`, UTC date; `N` counts from 0 within the day), published as `ghcr.io/european-epc-competence-center/baibot:vYYYY.MM.DD.N` and `latest`. Nobody picks versions or pushes tags by hand. The Cargo package stays at `0.0.0`; release builds embed the real version via `BAIBOT_VERSION`.
 
 After CI and every 30 minutes, [`release/plan-release.py`](../release/plan-release.py) releases `main` if the image changed since the last release, CI passed and `main`'s head was pushed at least 30 minutes ago; a Renovate update to the image that may still land holds it back until the head is 90 minutes old. The image's paths are the Dockerfile's `COPY` sources, plus the `Dockerfile` and `.dockerignore`; keep each `COPY` on 1 line without JSON syntax, or the release scripts refuse it. For a release sooner, start the `Release` workflow by hand (`gh workflow run release.yml`): it skips the waiting, but still needs an image change and passing CI. Every `main` commit that passes CI is published as `edge`.
 

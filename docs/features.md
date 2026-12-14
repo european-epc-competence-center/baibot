@@ -231,6 +231,13 @@ See a [🖼️ Screenshot of the Sticker Creation feature](./screenshots/sticker
 See [📖 Usage / Image Generation / 🫵 Creating Stickers](./usage.md#-creating-stickers) for details.
 
 
+### Trigger
+
+Scripts running beside the bot can ask it to answer in a room. A trigger carries a room id and a prompt. The bot checks that it is a member of that room before it asks the text-generation agent, and posts the reply there. The bot does not run or schedule the scripts.
+
+See [Trigger](./trigger.md).
+
+
 ### 🔒 Encryption
 
 #### Message exchange

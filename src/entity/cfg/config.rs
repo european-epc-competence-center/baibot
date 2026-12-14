@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use mxlink::helpers::encryption::EncryptionKey;
 use mxlink::matrix_sdk::ruma::{OwnedDeviceId, OwnedUserId};
@@ -34,6 +34,11 @@ pub struct Config {
 
     pub agents: ConfigAgents,
 
+    /// Directory scripts in this process's environment can drop trigger files into.
+    /// Unset turns the trigger off.
+    #[serde(default)]
+    pub trigger: ConfigTrigger,
+
     // Contains the initial global configuration values.
     // Not all properties of the object make sense to be configured statically,
     // so not all of them will be reflected onto the actual global configuration.
@@ -59,6 +64,7 @@ impl Config {
         }
 
         self.agents.validate()?;
+        self.trigger.validate()?;
         self.initial_global_config.clone().validate()?;
 
         Ok(())
@@ -438,6 +444,38 @@ pub struct ConfigAgents {
 
 impl ConfigAgents {
     pub fn validate(&self) -> anyhow::Result<()> {
+        Ok(())
+    }
+}
+
+/// Where in-pod scripts leave trigger files. `dir` unset turns the trigger off.
+#[derive(Debug, Default, Deserialize)]
+pub struct ConfigTrigger {
+    #[serde(default)]
+    pub dir: Option<PathBuf>,
+}
+
+impl ConfigTrigger {
+    /// The trigger directory, when the trigger is enabled.
+    pub fn dir(&self) -> Option<&Path> {
+        self.dir
+            .as_deref()
+            .filter(|path| !path.as_os_str().is_empty())
+    }
+
+    pub fn validate(&self) -> anyhow::Result<()> {
+        let Some(dir) = self.dir() else {
+            return Ok(());
+        };
+
+        if !dir.is_dir() {
+            return Err(anyhow::anyhow!(
+                "The trigger.dir ({}) path ({}) must be an existing directory",
+                super::env::BAIBOT_TRIGGER_DIR,
+                dir.display(),
+            ));
+        }
+
         Ok(())
     }
 }
