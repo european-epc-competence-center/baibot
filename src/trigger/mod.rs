@@ -1,20 +1,24 @@
 //! A directory scripts in this pod can drop a file into, to make the bot answer in a room.
 //!
-//! The bot does not run the scripts. A `*.trigger` file carries a room id and a prompt.
-//! The first thing done with it is a membership check: the model is asked only when
-//! the bot has joined that room. The reply is posted there. An empty reply is not posted.
+//! The bot does not run the scripts. A `*.trigger` file carries a room id or a room alias, and a prompt.
+//! An alias is resolved to a room id without joining. The model is asked only when the bot has
+//! joined that room. The reply is posted there. An empty reply is not posted.
 
 #[cfg(test)]
 mod tests;
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use mxlink::MessageResponseType;
+use mxlink::matrix_sdk::HttpError;
 use mxlink::matrix_sdk::Room;
 use mxlink::matrix_sdk::RoomState;
-use mxlink::matrix_sdk::ruma::{OwnedRoomId, RoomId};
+use mxlink::matrix_sdk::ruma::api::error::ErrorKind;
+use mxlink::matrix_sdk::ruma::{
+    OwnedRoomAliasId, OwnedRoomId, OwnedRoomOrAliasId, RoomAliasId, RoomId, RoomOrAliasId,
+};
 
 use crate::Bot;
 use crate::agent::provider::{
@@ -42,19 +46,27 @@ pub(crate) fn spawn(bot: Bot) {
         let mut reported_read_error = false;
         // Files left in place because the bot is not a member yet. Warned once.
         let mut waiting_for_membership: HashSet<PathBuf> = HashSet::new();
+        // Alias lookups that failed for a reason other than a missing alias. Warned once.
+        let mut lookup_failed: HashSet<PathBuf> = HashSet::new();
+        // Alias → room id, so a file left in place is not resolved again on every poll.
+        let mut alias_cache: HashMap<OwnedRoomAliasId, OwnedRoomId> = HashMap::new();
 
         loop {
             match list_triggers(&dir) {
                 Ok(paths) => {
                     reported_read_error = false;
-                    waiting_for_membership
-                        .retain(|path| paths.iter().any(|candidate| candidate == path));
+                    let still_there =
+                        |path: &PathBuf| paths.iter().any(|candidate| candidate == path);
+                    waiting_for_membership.retain(&still_there);
+                    lookup_failed.retain(&still_there);
                     for path in paths {
-                        match handle_file(&bot, &path).await {
+                        match handle_file(&bot, &path, &mut alias_cache).await {
                             Ok(Outcome::Done) => {
                                 waiting_for_membership.remove(&path);
+                                lookup_failed.remove(&path);
                             }
                             Ok(Outcome::NotMember { room_id }) => {
+                                lookup_failed.remove(&path);
                                 if waiting_for_membership.insert(path.clone()) {
                                     tracing::warn!(
                                         path = %path.display(),
@@ -63,8 +75,15 @@ pub(crate) fn spawn(bot: Bot) {
                                     );
                                 }
                             }
+                            Ok(Outcome::LookupFailed { message }) => {
+                                waiting_for_membership.remove(&path);
+                                if lookup_failed.insert(path.clone()) {
+                                    tracing::warn!(path = %path.display(), "{message}");
+                                }
+                            }
                             Err(err) => {
                                 waiting_for_membership.remove(&path);
+                                lookup_failed.remove(&path);
                                 tracing::warn!(path = %path.display(), "{err:#}");
                             }
                         }
@@ -113,9 +132,17 @@ enum Outcome {
     NotMember {
         room_id: OwnedRoomId,
     },
+    /// The alias could not be looked up. The file is left in place and tried again.
+    LookupFailed {
+        message: String,
+    },
 }
 
-async fn handle_file(bot: &Bot, path: &Path) -> anyhow::Result<Outcome> {
+async fn handle_file(
+    bot: &Bot,
+    path: &Path,
+    alias_cache: &mut HashMap<OwnedRoomAliasId, OwnedRoomId>,
+) -> anyhow::Result<Outcome> {
     let request = match read_request(path) {
         Ok(request) => request,
         Err(err) => {
@@ -124,11 +151,26 @@ async fn handle_file(bot: &Bot, path: &Path) -> anyhow::Result<Outcome> {
         }
     };
 
+    let room_id = match resolve_target(bot, &request.target, alias_cache).await {
+        Ok(room_id) => room_id,
+        // A missing alias will not start existing. Same fate as a malformed file.
+        Err(ResolveFailure::Missing(err)) => {
+            let _ = std::fs::remove_file(path);
+            return Err(anyhow::anyhow!(
+                "\"{}\" was not found: {err}",
+                request.target
+            ));
+        }
+        Err(ResolveFailure::Transient(err)) => {
+            return Ok(Outcome::LookupFailed {
+                message: format!("failed to resolve {}: {err}", request.target),
+            });
+        }
+    };
+
     // Membership is the gate. The model is not called for a room the bot has not joined.
-    let Some(room) = joined_room(bot, &request.room_id) else {
-        return Ok(Outcome::NotMember {
-            room_id: request.room_id,
-        });
+    let Some(room) = joined_room(bot, &room_id) else {
+        return Ok(Outcome::NotMember { room_id });
     };
 
     // Drop the file before the model call, so a slow reply cannot be posted twice.
@@ -156,7 +198,7 @@ async fn handle_file(bot: &Bot, path: &Path) -> anyhow::Result<Outcome> {
 }
 
 struct Request {
-    room_id: OwnedRoomId,
+    target: OwnedRoomOrAliasId,
     prompt: String,
 }
 
@@ -176,7 +218,7 @@ fn read_request(path: &Path) -> Result<Request, String> {
     parse_request(&text)
 }
 
-/// First line is the room id. The remainder is the prompt for the model.
+/// First line is a room id or a room alias. The remainder is the prompt for the model.
 fn parse_request(text: &str) -> Result<Request, String> {
     let text = text.trim().trim_start_matches('\u{feff}').replace('\r', "");
     if text.is_empty() {
@@ -184,22 +226,68 @@ fn parse_request(text: &str) -> Result<Request, String> {
     }
 
     let Some((room, prompt)) = text.split_once('\n') else {
-        return Err("expected a room id on the first line and the prompt after it".to_owned());
+        return Err(
+            "expected a room id or a room alias on the first line and the prompt after it"
+                .to_owned(),
+        );
     };
 
     let room = room.trim();
     let prompt = prompt.trim();
     if room.is_empty() || prompt.is_empty() {
-        return Err("expected a room id on the first line and the prompt after it".to_owned());
+        return Err(
+            "expected a room id or a room alias on the first line and the prompt after it"
+                .to_owned(),
+        );
     }
 
-    let room_id =
-        <OwnedRoomId>::try_from(room).map_err(|_| format!("\"{room}\" is not a room id"))?;
+    let target: OwnedRoomOrAliasId = room
+        .try_into()
+        .map_err(|_| format!("\"{room}\" is not a room id or a room alias"))?;
 
     Ok(Request {
-        room_id,
+        target,
         prompt: prompt.to_owned(),
     })
+}
+
+enum ResolveFailure {
+    /// The homeserver reported that the alias does not exist.
+    Missing(HttpError),
+    /// Lookup failed for some other reason. Worth trying again.
+    Transient(HttpError),
+}
+
+/// Room id as written, or the id an alias points at.
+///
+/// An alias is resolved once and remembered in `cache`. Resolving does not join the room.
+async fn resolve_target(
+    bot: &Bot,
+    target: &RoomOrAliasId,
+    cache: &mut HashMap<OwnedRoomAliasId, OwnedRoomId>,
+) -> Result<OwnedRoomId, ResolveFailure> {
+    let alias = match <&RoomAliasId>::try_from(target) {
+        Ok(alias) => alias,
+        Err(room_id) => return Ok(room_id.to_owned()),
+    };
+
+    if let Some(room_id) = cache.get(alias) {
+        return Ok(room_id.clone());
+    }
+
+    match crate::controller::remote::resolve_room_id(&bot.matrix_link().client(), target).await {
+        Ok(room_id) => {
+            cache.insert(alias.to_owned(), room_id.clone());
+            tracing::info!(alias = %alias, room_id = %room_id, "Resolved trigger room alias");
+            Ok(room_id)
+        }
+        Err(err) if alias_missing(&err) => Err(ResolveFailure::Missing(err)),
+        Err(err) => Err(ResolveFailure::Transient(err)),
+    }
+}
+
+fn alias_missing(err: &HttpError) -> bool {
+    err.client_api_error_kind() == Some(&ErrorKind::NotFound)
 }
 
 /// Local membership only. No server lookup, and no alias resolution.

@@ -7,8 +7,10 @@ use mxlink::MessageResponseType;
 use mxlink::matrix_sdk::ruma::api::client::state::get_state_event_for_key;
 use mxlink::matrix_sdk::ruma::events::StateEventType;
 use mxlink::matrix_sdk::ruma::events::room::member::{MembershipState, RoomMemberEventContent};
-use mxlink::matrix_sdk::ruma::{OwnedRoomOrAliasId, RoomAliasId, RoomId, RoomOrAliasId, UserId};
-use mxlink::matrix_sdk::{Room, RoomState};
+use mxlink::matrix_sdk::ruma::{
+    OwnedRoomId, OwnedRoomOrAliasId, RoomAliasId, RoomId, RoomOrAliasId, UserId,
+};
+use mxlink::matrix_sdk::{Client, HttpError, Room, RoomState};
 
 use crate::authorization::{Permission, authorizer_for_room};
 use crate::entity::roomconfig::TextGenerationPrefixRequirementType;
@@ -152,31 +154,39 @@ pub async fn handle_in_room(
     Ok(())
 }
 
+/// Resolves a room id or alias to a room id, without joining the room.
+///
+/// A room id is returned as written. An alias is taken from a joined room when that room
+/// already carries it, and otherwise from the room directory.
+pub(crate) async fn resolve_room_id(
+    client: &Client,
+    target: &RoomOrAliasId,
+) -> Result<OwnedRoomId, HttpError> {
+    let alias = match <&RoomId>::try_from(target) {
+        Ok(room_id) => return Ok(room_id.to_owned()),
+        Err(alias) => alias,
+    };
+
+    // Prefer the aliases of joined rooms (known locally), to avoid asking the server.
+    if let Some(room) = client.joined_rooms().into_iter().find(|room| {
+        room.canonical_alias().as_deref() == Some(alias)
+            || room.alt_aliases().iter().any(|a| a == alias)
+    }) {
+        return Ok(room.room_id().to_owned());
+    }
+
+    Ok(client.resolve_room_alias(alias).await?.room_id)
+}
+
 /// Finds the joined room for a room ID or alias, or returns a message explaining why it cannot be used.
 async fn resolve_target(bot: &Bot, target: &RoomOrAliasId) -> Result<Room, String> {
     let client = bot.matrix_link().client();
 
-    let room_id = match <&RoomId>::try_from(target) {
-        Ok(room_id) => room_id.to_owned(),
-        Err(alias) => {
-            let alias: &RoomAliasId = alias;
-
-            // Prefer the aliases of joined rooms (known locally), to avoid asking the server.
-            let joined_room = client.joined_rooms().into_iter().find(|room| {
-                room.canonical_alias().as_deref() == Some(alias)
-                    || room.alt_aliases().iter().any(|a| a == alias)
-            });
-            if let Some(room) = joined_room {
-                return Ok(room);
-            }
-
-            match client.resolve_room_alias(alias).await {
-                Ok(response) => response.room_id,
-                Err(err) => {
-                    tracing::debug!(?alias, ?err, "Failed to resolve room alias");
-                    return Err(strings::remote::alias_not_resolved(alias.as_str()));
-                }
-            }
+    let room_id = match resolve_room_id(&client, target).await {
+        Ok(room_id) => room_id,
+        Err(err) => {
+            tracing::debug!(?target, ?err, "Failed to resolve room alias");
+            return Err(strings::remote::alias_not_resolved(target.as_str()));
         }
     };
 
